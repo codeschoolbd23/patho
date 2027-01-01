@@ -7,7 +7,7 @@ import { ShieldCheck, ExternalLink, LogOut, Menu } from "lucide-react";
 
 export default function AdminLayout() {
   const [adminUser, setAdminUser] = useState(null);
-  const [activeTab, setActiveTab] = useState("content"); // 'content' | 'orders'
+  const [activeTab, setActiveTab] = useState("content"); // 'content' | 'orders' | 'python'
   const [pendingCount, setPendingCount] = useState(0);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
@@ -28,10 +28,8 @@ export default function AdminLayout() {
 
   return (
     <div className="min-h-screen bg-slate-100 text-slate-800">
-      {/* মেইন অ্যাডমিন হেডার */}
       <header className="sticky top-0 z-40 bg-slate-900 text-white shadow-md">
         <div className="max-w-7xl mx-auto px-4 min-h-16 py-2.5 flex flex-wrap items-center justify-between gap-3">
-          {/* বাম পাশ: লোগো ও মোবাইল ড্রয়ার বাটন */}
           <div className="flex items-center gap-2.5">
             {adminUser && activeTab === "content" && (
               <button
@@ -49,7 +47,6 @@ export default function AdminLayout() {
             </div>
           </div>
 
-          {/* মাঝখান ও ডান পাশ: নেভিগেশন ট্যাব ও লগআউট (লগইন থাকলে দেখাবে) */}
           {adminUser ? (
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -62,6 +59,18 @@ export default function AdminLayout() {
                 }`}
               >
                 📚 কোর্স ও কনটেন্ট
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab("python")}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition ${
+                  activeTab === "python"
+                    ? "bg-slate-700 text-emerald-400 border border-emerald-500/40 shadow-xs"
+                    : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                }`}
+              >
+                🐍 Python
               </button>
 
               <button
@@ -107,7 +116,6 @@ export default function AdminLayout() {
         </div>
       </header>
 
-      {/* Outlet-এর মাধ্যমে AdminPanel-এ স্টেট পাঠানো হচ্ছে */}
       <Outlet
         context={{
           activeTab,

@@ -10,6 +10,7 @@ import ContentManager from "./ContentManager";
 import QuizManager from "./QuizManager";
 import CqManager from "./CqManager";
 import OrderManager from "./OrderManager";
+import PythonManager from "./PythonManager";
 
 export default function AdminPanel({ subjects = [], categories = [] }) {
   const {
@@ -139,7 +140,6 @@ export default function AdminPanel({ subjects = [], categories = [] }) {
         </div>
       )}
 
-      {/* মোবাইল স্লাইড-ওভার ড্রয়ার */}
       {isDrawerOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
@@ -169,6 +169,8 @@ export default function AdminPanel({ subjects = [], categories = [] }) {
 
       {activeTab === "orders" ? (
         <OrderManager />
+      ) : activeTab === "python" ? (
+        <PythonManager />
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div className="hidden lg:block lg:col-span-4">

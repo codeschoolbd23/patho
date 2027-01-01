@@ -1,16 +1,13 @@
-import React, { useState, useRef } from "react";
-import { doc, updateDoc } from "firebase/firestore";
-import { db } from "../firebase/firebaseConfig";
-import TopicList from "./TopicList";
-import { ArrowLeft, Plus, Check, X, Upload, FileJson } from "lucide-react";
+import React, { useState, useRef } from 'react';
+import { doc, updateDoc } from 'firebase/firestore';
+import { db } from '../firebase/firebaseConfig';
+import { ArrowLeft, Plus, Trash2, FileText, Upload, FileJson, Code2 } from 'lucide-react';
 
 export default function ContentManager({ subject, chapterIndex, onBack }) {
-  const [title, setTitle] = useState("");
-  const [content, setContent] = useState("");
-  const [editingIdx, setEditingIdx] = useState(null);
+  const [topicTitle, setTopicTitle] = useState("");
+  const [topicContent, setTopicContent] = useState("");
   const [saving, setSaving] = useState(false);
 
-  // টপিক JSON স্টেট
   const [showJsonBox, setShowJsonBox] = useState(false);
   const [jsonText, setJsonText] = useState("");
   const fileInputRef = useRef(null);
@@ -19,11 +16,9 @@ export default function ContentManager({ subject, chapterIndex, onBack }) {
   const currentChapter = chapters[chapterIndex];
   const topics = currentChapter?.topics || [];
 
-  const syncTopicsToDB = async (updatedTopics) => {
+  const syncChaptersToDB = async (updatedChapters) => {
     setSaving(true);
     try {
-      const updatedChapters = JSON.parse(JSON.stringify(chapters));
-      updatedChapters[chapterIndex].topics = updatedTopics;
       await updateDoc(doc(db, "pattho_subjects", subject.id), {
         jsonKey: "custom",
         customData: updatedChapters,
@@ -35,33 +30,35 @@ export default function ContentManager({ subject, chapterIndex, onBack }) {
     }
   };
 
-  // ১. একটা একটা করে টপিক সেভ বা এডিট
-  const handleSaveSingleTopic = async (e) => {
+  // ১. একটি করে টপিক ও কনটেন্ট যোগ
+  const handleAddSingleTopic = async (e) => {
     e.preventDefault();
-    if (!title.trim() || !content.trim()) return;
+    if (!topicTitle.trim() || !topicContent.trim()) return;
 
-    const updatedTopics = [...topics];
-    if (editingIdx !== null) {
-      updatedTopics[editingIdx] = {
-        ...updatedTopics[editingIdx],
-        title: title.trim(),
-        content: content.trim(),
-      };
-    } else {
-      updatedTopics.push({
-        id: Date.now().toString(),
-        title: title.trim(),
-        content: content.trim(),
-      });
-    }
+    const updatedChapters = JSON.parse(JSON.stringify(chapters));
+    if (!updatedChapters[chapterIndex].topics)
+      updatedChapters[chapterIndex].topics = [];
 
-    await syncTopicsToDB(updatedTopics);
-    setTitle("");
-    setContent("");
-    setEditingIdx(null);
+    updatedChapters[chapterIndex].topics.push({
+      id: Date.now().toString(),
+      title: topicTitle.trim(),
+      content: topicContent.trim(),
+    });
+
+    await syncChaptersToDB(updatedChapters);
+    setTopicTitle("");
+    setTopicContent("");
   };
 
-  // ২. টপিক JSON প্রসেস ও সেভ
+  // ২. শর্টকাট বাটনে ক্লিক করলে Python উদাহরণ কোড ব্লক বসানো
+  const handleInsertPythonBlock = () => {
+    const sampleBlock = `\n\n\`\`\`python\n# এখানে উদাহরণ কোড লিখুন\na = 10\nb = 20\nprint("Result =", a + b)\n\`\`\`\n`;
+    setTopicContent((prev) =>
+      prev ? prev + sampleBlock : sampleBlock.trimStart(),
+    );
+  };
+
+  // ৩. বাল্ক টপিক JSON প্রসেস
   const processTopicJson = async (rawJson) => {
     try {
       const parsed = JSON.parse(rawJson);
@@ -70,61 +67,59 @@ export default function ContentManager({ subject, chapterIndex, onBack }) {
         return;
       }
 
-      const newTopics = parsed
-        .filter((t) => (t.title || t.topic) && (t.content || t.description))
-        .map((t, idx) => ({
+      const validTopics = parsed
+        .filter(
+          (item) => (item.title || item.topic) && (item.content || item.body),
+        )
+        .map((item, idx) => ({
           id: `${Date.now()}-${idx}`,
-          title: (t.title || t.topic).trim(),
-          content: (t.content || t.description).trim(),
+          title: (item.title || item.topic).trim(),
+          content: (item.content || item.body).trim(),
         }));
 
-      if (newTopics.length === 0) {
-        alert("JSON-এ সঠিক title এবং content পাওয়া যায়নি!");
+      if (validTopics.length === 0) {
+        alert("সঠিক ফরম্যাটের কোনো টপিক পাওয়া যায়নি!");
         return;
       }
 
-      await syncTopicsToDB([...topics, ...newTopics]);
+      const updatedChapters = JSON.parse(JSON.stringify(chapters));
+      updatedChapters[chapterIndex].topics = [
+        ...(updatedChapters[chapterIndex].topics || []),
+        ...validTopics,
+      ];
+
+      await syncChaptersToDB(updatedChapters);
       setJsonText("");
       setShowJsonBox(false);
-      alert(`সফলভাবে ${newTopics.length}টি টপিক এই অধ্যায়ে যুক্ত হয়েছে!`);
+      alert(`সফলভাবে ${validTopics.length}টি টপিক ও কনটেন্ট যুক্ত হয়েছে!`);
     } catch {
-      alert("ভুল JSON ফরম্যাট! ব্র্যাকেট ও কমা চেক করুন।");
+      alert("ভুল JSON ফরম্যাট!");
     }
   };
 
-  const handleFileUpload = (e) => {
+  const handleTopicFileUpload = (e) => {
     const file = e.target.files[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = async (ev) => {
-      await processTopicJson(ev.target.result);
-    };
+    reader.onload = async (ev) => await processTopicJson(ev.target.result);
     reader.readAsText(file);
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
-  const handleReorder = async (draggedIdx, dropIndex) => {
-    const updated = [...topics];
-    const [moved] = updated.splice(draggedIdx, 1);
-    updated.splice(dropIndex, 0, moved);
-    await syncTopicsToDB(updated);
-  };
-
-  const handleDelete = async (tIdx) => {
+  const handleDeleteTopic = async (tIdx) => {
     if (!window.confirm("এই টপিকটি মুছে ফেলতে চান?")) return;
-    await syncTopicsToDB(topics.filter((_, i) => i !== tIdx));
-    if (editingIdx === tIdx) {
-      setEditingIdx(null);
-      setTitle("");
-      setContent("");
-    }
+    const updatedChapters = JSON.parse(JSON.stringify(chapters));
+    updatedChapters[chapterIndex].topics = updatedChapters[
+      chapterIndex
+    ].topics.filter((_, idx) => idx !== tIdx);
+    await syncChaptersToDB(updatedChapters);
   };
 
   if (!currentChapter) return null;
 
   return (
     <div className="space-y-6">
-      {/* হেডার ও টপিক JSON বাটন */}
+      {/* হেডার */}
       <div className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <button
@@ -135,7 +130,7 @@ export default function ContentManager({ subject, chapterIndex, onBack }) {
           </button>
           <div>
             <span className="text-xs font-semibold text-indigo-600">
-              {subject.category} • {subject.subjectName}
+              {subject.subjectName}
             </span>
             <h2 className="text-xl font-bold text-slate-900">
               {currentChapter.chapter}
@@ -148,7 +143,7 @@ export default function ContentManager({ subject, chapterIndex, onBack }) {
             type="file"
             accept=".json"
             ref={fileInputRef}
-            onChange={handleFileUpload}
+            onChange={handleTopicFileUpload}
             className="hidden"
           />
           <button
@@ -165,45 +160,40 @@ export default function ContentManager({ subject, chapterIndex, onBack }) {
             className="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white px-3.5 py-2 rounded-xl text-xs font-semibold"
           >
             <FileJson className="w-4 h-4" />{" "}
-            {showJsonBox ? "JSON বক্স বন্ধ করুন" : "টপিক JSON পেস্ট"}
+            {showJsonBox ? "JSON বন্ধ করুন" : "টপিক JSON পেস্ট"}
           </button>
         </div>
       </div>
 
-      {/* টপিক JSON পেস্ট বক্স */}
-      {/* টপিক JSON পেস্ট বক্স (Example বাটনসহ) */}
+      {/* বাল্ক টপিক JSON বক্স */}
       {showJsonBox && (
         <div className="bg-white p-6 rounded-2xl border border-emerald-200 shadow-xs space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="font-bold text-sm text-slate-800">
-              এই অধ্যায়ে একসাথে একাধিক টপিক যোগ করতে JSON পেস্ট করুন:
+              অনেকগুলো টপিক একসাথে যোগ করতে নিচে JSON অ্যারে পেস্ট করুন:
             </h4>
             <button
               type="button"
               onClick={() => {
-                const example = JSON.stringify(
+                const sample = JSON.stringify(
                   [
                     {
-                      title: "টপিক ১: মূল ধারণা",
-                      content: "এখানে টপিকের বিস্তারিত আলোচনা লিখুন।",
-                    },
-                    {
-                      title: "টপিক ২: গুরুত্বপূর্ণ সূত্র",
-                      content: "১. v = u + at\n২. s = ut + ½at²",
+                      title: "পাইথনে যোগফল নির্ণয়",
+                      content:
+                        'পাইথনে দুটি সংখ্যা যোগ করার উদাহরণ:\n\n```python\na = 15\nb = 25\nprint("Sum =", a + b)\n```',
                     },
                   ],
                   null,
                   2,
                 );
-                setJsonText(example);
-                navigator.clipboard?.writeText(example);
+                setJsonText(sample);
+                navigator.clipboard?.writeText(sample);
               }}
-              className="text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-lg transition"
+              className="text-xs font-semibold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-lg"
             >
               📋 Example ফরম্যাট বসান ও কপি করুন
             </button>
           </div>
-
           <textarea
             rows="6"
             placeholder="উপরের Example বাটনে ক্লিক করুন অথবা আপনার টপিক JSON পেস্ট করুন..."
@@ -222,83 +212,81 @@ export default function ContentManager({ subject, chapterIndex, onBack }) {
         </div>
       )}
 
-      {/* একটা একটা করে টপিক যোগ বা এডিট ফর্ম */}
+      {/* একক টপিক ফর্ম */}
       <form
-        onSubmit={handleSaveSingleTopic}
-        className={`bg-white p-6 rounded-2xl border shadow-xs space-y-4 ${
-          editingIdx !== null ? "border-amber-300" : "border-indigo-100"
-        }`}
+        onSubmit={handleAddSingleTopic}
+        className="bg-white p-6 rounded-2xl border border-indigo-100 shadow-xs space-y-4"
       >
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-bold text-slate-800 flex items-center gap-2">
-            <Plus className="w-5 h-5 text-indigo-600" />
-            {editingIdx !== null
-              ? "টপিক এডিট করুন"
-              : "৪. এই অধ্যায়ে নতুন টপিক যোগ করুন"}
+            <Plus className="w-5 h-5 text-indigo-600" /> ৪. নতুন টপিক ও কনটেন্ট
+            লিখুন
           </h3>
-          {editingIdx !== null && (
-            <button
-              type="button"
-              onClick={() => {
-                setEditingIdx(null);
-                setTitle("");
-                setContent("");
-              }}
-              className="inline-flex items-center gap-1 text-xs bg-slate-100 px-3 py-1.5 rounded-lg"
-            >
-              <X className="w-3.5 h-3.5" /> বাতিল
-            </button>
-          )}
+
+          {/* শর্টকাট বাটন: + উদাহরণ কোড ব্লক বসান */}
+          <button
+            type="button"
+            onClick={handleInsertPythonBlock}
+            className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-emerald-400 px-3.5 py-1.5 rounded-xl text-xs font-bold transition shadow-2xs cursor-pointer"
+          >
+            <Code2 className="w-4 h-4" /> + উদাহরণ কোড ব্লক বসান
+          </button>
         </div>
 
         <input
           type="text"
           required
           placeholder="টপিকের শিরোনাম..."
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
+          value={topicTitle}
+          onChange={(e) => setTopicTitle(e.target.value)}
           className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-indigo-500"
         />
-
         <textarea
-          rows="5"
+          rows="7"
           required
-          placeholder="বিস্তারিত কনটেন্ট বা নোট লিখুন..."
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-indigo-500"
+          placeholder="মূল কনটেন্ট লিখুন (কোড দিতে চাইলে উপরের '+ উদাহরণ কোড ব্লক বসান' বাটনে ক্লিক করুন)..."
+          value={topicContent}
+          onChange={(e) => setTopicContent(e.target.value)}
+          className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-mono outline-none focus:border-indigo-500"
         />
-
         <button
           type="submit"
           disabled={saving}
-          className={`inline-flex items-center gap-1.5 text-white px-6 py-2.5 rounded-xl text-sm font-medium ${
-            editingIdx !== null
-              ? "bg-amber-600 hover:bg-amber-700"
-              : "bg-indigo-600 hover:bg-indigo-700"
-          }`}
+          className="bg-indigo-600 text-white px-6 py-2.5 rounded-xl text-sm font-medium"
         >
-          <Check className="w-4 h-4" />
-          {saving
-            ? "সেভ হচ্ছে..."
-            : editingIdx !== null
-              ? "আপডেট করুন"
-              : "টপিক সেভ করুন"}
+          {saving ? "সেভ হচ্ছে..." : "কনটেন্ট পাবলিশ করুন"}
         </button>
       </form>
 
-      {/* টপিক লিস্ট (Drag & Drop সিরিয়ালসহ) */}
-      <TopicList
-        topics={topics}
-        onEdit={(idx) => {
-          setTitle(topics[idx].title);
-          setContent(topics[idx].content);
-          setEditingIdx(idx);
-          window.scrollTo({ top: 0, behavior: "smooth" });
-        }}
-        onDelete={handleDelete}
-        onReorder={handleReorder}
-      />
+      {/* টপিক তালিকা */}
+      <div className="space-y-3">
+        <h3 className="font-bold text-slate-800 px-1">
+          যুক্ত করা টপিকসমূহ ({topics.length}টি)
+        </h3>
+        {topics.map((top, idx) => (
+          <div
+            key={top.id || idx}
+            className="bg-white p-5 rounded-xl border border-slate-200 flex items-start justify-between gap-4"
+          >
+            <div className="flex-1 min-w-0">
+              <h4 className="font-bold text-slate-900 flex items-center gap-2">
+                <FileText className="w-4 h-4 text-indigo-600 shrink-0" />
+                <span>{top.title}</span>
+              </h4>
+              <p className="text-sm text-slate-600 mt-2 whitespace-pre-line">
+                {top.content}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleDeleteTopic(idx)}
+              className="p-2 text-rose-600 hover:bg-rose-50 rounded-lg shrink-0"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

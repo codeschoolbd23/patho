@@ -8,14 +8,16 @@ export default function App() {
   const [subjects, setSubjects] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
-
+  // console.log(onSnapshot);
   useEffect(() => {
     const fallbackTimer = setTimeout(() => {
       setLoading(false);
     }, 3000);
 
     // ১. ক্যাটাগরি লোড ও সিরিয়াল অনুযায়ী সাজানো
-    const unsubCat = onSnapshot(collection(db, "pattho_categories"), (snap) => {
+    const pattho_categories=collection(db, "pattho_categories");
+    const pattho_subjects=collection(db, "pattho_subjects");
+    const unsubCat = onSnapshot(pattho_categories, (snap) => {
       const sortedCats = snap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
         .sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
@@ -24,7 +26,7 @@ export default function App() {
 
     // ২. বিষয়, অধ্যায়, কনটেন্ট ও MCQ লোড এবং সিরিয়াল অনুযায়ী সাজানো
     const unsubSub = onSnapshot(
-      collection(db, "pattho_subjects"),
+      pattho_subjects,
       (snap) => {
         clearTimeout(fallbackTimer);
         const sortedSubs = snap.docs
